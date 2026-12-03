@@ -18,17 +18,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Reads the sources, writes the site and the state, and uploads the site. Apart from the deployment, so that a failing
+  # deployment keeps neither the state nor the run's log from being written.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       # The state branch
       contents: write
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      uploaded: ${{ steps.upload.outcome == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -64,17 +63,54 @@ jobs:
               commit -m 'chore(state): events published'
           git push origin HEAD:events-state
 
-      - name: Setup Pages
-        if: ${{ !cancelled() && hashFiles('_site/index.html') != '' }}
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-
+      # Named after the attempt: a re-run uploads its own, rather than a second one under the same name, which the
+      # deployment refuses
       - name: Upload the site
+        id: upload
         if: ${{ !cancelled() && hashFiles('_site/index.html') != '' }}
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: _site
 
+  # Deploys the site uploaded, even when a source failed: the site then has that source's events of the last run
+  deploy:
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.uploaded == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The run's artifacts, to wait for the site's
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # GitHub does not always list an artifact as soon as it is uploaded, and the deployment gives up at once when it
+      # does not find it: it failed so a few times. Waited for, up to two minutes.
+      - name: Wait for the site to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: github-pages-${{ github.run_attempt }}
+        run: |
+          for attempt in $(seq 1 24); do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.total_count')
+            if [ "$count" -ge 1 ]; then
+              echo "$ARTIFACT listed after $attempt attempt(s)."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$ARTIFACT is still not listed after two minutes"
+          exit 1
+
+      - name: Setup Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+
       - name: Deploy to GitHub Pages
-        if: ${{ !cancelled() && hashFiles('_site/index.html') != '' }}
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
