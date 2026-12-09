@@ -28,7 +28,7 @@ type Answer = {
   error: boolean;
   message?: string | null;
   pagination?: { page: number | string; totalPages: number };
-  results: { movie: { internalId: number; title: string; runtime?: string | null; synopsis?: string | null }; showtimes: Record<string, Showtime[]> }[];
+  results: { movie: { internalId: number; title: string; runtime?: string | null; synopsis?: string | null } | null; showtimes: Record<string, Showtime[]> }[];
 };
 
 // ORIGINAL: a foreign film in original version, subtitled or not. LOCAL: a French film, in French. DUBBED, left out: a
@@ -50,18 +50,21 @@ export const parseShowtimes = (answer: Answer): Screening[] => {
   // A day the cinema has published no showtimes for yet: an "error" saying when its next ones are, not a failure
   if (answer.error && answer.message === NO_SHOWTIMES) return [];
   if (answer.error) throw new Error(`Allociné answered an error: ${answer.message ?? 'no message'}`);
+  // A showtime without a film, such as an opera shown live, has no film to list: left out, not the whole day with it
   return answer.results.flatMap(({ movie, showtimes }) =>
-    Object.values(showtimes)
-      .flat()
-      .filter((showtime): showtime is Showtime & { diffusionVersion: Version } => (VERSIONS as readonly string[]).includes(showtime.diffusionVersion))
-      .map(showtime => ({
-        movieId: movie.internalId,
-        title: movie.title,
-        startsAt: withParisOffset(showtime.startsAt),
-        version: showtime.diffusionVersion,
-        minutes: parseRuntime(movie.runtime),
-        synopsis: cleanDescription(movie.synopsis),
-      })),
+    movie === null
+      ? []
+      : Object.values(showtimes)
+          .flat()
+          .filter((showtime): showtime is Showtime & { diffusionVersion: Version } => (VERSIONS as readonly string[]).includes(showtime.diffusionVersion))
+          .map(showtime => ({
+            movieId: movie.internalId,
+            title: movie.title,
+            startsAt: withParisOffset(showtime.startsAt),
+            version: showtime.diffusionVersion,
+            minutes: parseRuntime(movie.runtime),
+            synopsis: cleanDescription(movie.synopsis),
+          })),
   );
 };
 
