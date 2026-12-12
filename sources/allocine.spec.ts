@@ -43,6 +43,16 @@ describe('parseShowtimes', () => {
     expect(parseShowtimes(JSON.parse(none))).toEqual([]);
   });
 
+  it('reads no showtimes either when Allociné knows of no next ones', () => {
+    // As it answered on 12 December 2026, at night: the answer above, its message and next day those of that night
+    const none = JSON.parse(readFileSync(new URL('../__fixtures__/allocine-P0766-2026-11-20-none.json', import.meta.url), 'utf8'));
+    expect(parseShowtimes({ ...none, message: 'no.showtime.error', nextDate: null })).toEqual([]);
+  });
+
+  it('still fails on another error', () => {
+    expect(() => parseShowtimes({ error: true, message: 'internal.error', results: [] })).toThrow('internal.error');
+  });
+
   it('leaves out a showtime without a film, and keeps the others', () => {
     // Cinéville Lorient's 13 December 2026, its second page, as Allociné sent it on the 8th: an opera shown live, no film
     const answer = JSON.parse(readFileSync(new URL('../__fixtures__/allocine-P0766-2026-12-13-p2.json', import.meta.url), 'utf8'));
