@@ -10,8 +10,9 @@ import type { Event, Showing, Source } from '../types.ts';
 
 const NAME = 'allocine';
 
-// Allociné's answer for a day without showtimes, its next day in `nextDate`
-const NO_SHOWTIMES = 'next.showtime.on';
+// Allociné's answers for a day without showtimes: its next day in `nextDate`, or none known yet, such as for a cinema's
+// last day published, or one whose last showtime of the day has started
+const NO_SHOWTIMES = ['next.showtime.on', 'no.showtime.error'];
 
 export type Theater = {
   // Allociné's code, in the address of its page: allocine.fr/seance/salle_gen_csalle=P9556.html
@@ -47,8 +48,8 @@ export const parseRuntime = (runtime: string | null | undefined): number | undef
 
 // The showtimes of an answer in the film's own language
 export const parseShowtimes = (answer: Answer): Screening[] => {
-  // A day the cinema has published no showtimes for yet: an "error" saying when its next ones are, not a failure
-  if (answer.error && answer.message === NO_SHOWTIMES) return [];
+  // A day without showtimes: an "error", not a failure
+  if (answer.error && NO_SHOWTIMES.includes(answer.message ?? '')) return [];
   if (answer.error) throw new Error(`Allociné answered an error: ${answer.message ?? 'no message'}`);
   // A showtime without a film, such as an opera shown live, has no film to list: left out, not the whole day with it
   return answer.results.flatMap(({ movie, showtimes }) =>
