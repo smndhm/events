@@ -10,6 +10,22 @@
   --ds-b-color-primary: light-dark(#00666b, #6fd3cf);
 }
 
+/* An event the search leaves out (page.js) */
+.event[data-unmatched] {
+  display: none;
+}
+
+/* The search, discreet: as wide as a few words, never wider than the page */
+.search__control {
+  inline-size: 16rem;
+  max-inline-size: 100%;
+}
+
+/* Under the search and the checkbox, a little apart from the days */
+.filters {
+  margin-block-end: var(--ds-b-size-8);
+}
+
 /* "Seulement les nouveautés" checked hides the events that are not new, and the categories and days left without any:
    without a script, as the page was built; with page.js, as it is read */
 :root:has(#only-new:checked) :is(.event:not([data-new]), .day__category:not(:has(.event[data-new]:not([hidden]))), .day:not(:has(.event[data-new]:not([hidden])))) {

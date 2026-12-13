@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayTitle, when } from './format.ts';
-import { endsAt, endsOn, renderPage } from './page.ts';
+import { endsAt, endsOn, renderPage, searchText } from './page.ts';
 import { itemHtml, renderRss } from './rss.ts';
 import type { KnownEvent, Showing } from '../types.ts';
 
@@ -90,6 +90,14 @@ describe('renderPage', () => {
     expect(html.match(/<details class="day__category" data-category="[a-z]+" open>/g)).toHaveLength(2);
   });
 
+  it('offers a search, hidden until page.js shows it, with a label for screen readers', () => {
+    const html = renderPage([event('a')], SETTINGS, NOW);
+    expect(html).toContain('<search class="search" hidden>');
+    expect(html).toContain('<label class="ds-u-visually-hidden" for="search">Rechercher un événement, un film, un lieu</label>');
+    expect(html).toContain('<input class="ds-c-field__control search__control" type="search" id="search"');
+    expect(html).toContain('<p class="search__empty" role="status"></p>');
+  });
+
   it('offers to see only the new events, counting them', () => {
     const html = renderPage([event('old'), event('fresh', { firstSeen: '2026-11-10T09:00:00.000Z' })], SETTINGS, NOW);
     expect(html).toContain('<input class="ds-c-checkbox__control" type="checkbox" id="only-new">');
@@ -157,7 +165,7 @@ describe('renderPage', () => {
     const html = renderPage([event('a')], SETTINGS, NOW);
     expect(html).toContain('<link rel="stylesheet" href="ds/styles.css">');
     expect(html).toMatch(
-      /<li class="ds-c-card event" data-category="brocante" data-ends="2026-11-15T18:00:00\+01:00" data-first-seen="2026-11-01T05:00:00\.000Z" data-event="[0-9a-f]{12}">/,
+      /<li class="ds-c-card event" data-category="brocante" data-ends="2026-11-15T18:00:00\+01:00" data-first-seen="2026-11-01T05:00:00\.000Z" data-event="[0-9a-f]{12}" data-search="a hennebont">/,
     );
     expect(html).toContain('<main id="main" class="ds-l-page__main" data-new-days="2">');
     expect(html).toContain('<p class="ds-u-text-muted event__meta">08:00 – 18:00 · Hennebont, 12\u00a0km</p>');
@@ -223,5 +231,14 @@ describe('itemHtml', () => {
   it('goes in the feed escaped', () => {
     const xml = renderRss({ title: 'T', description: 'D', link: 'https://example.org/', self: 'https://example.org/rss.xml' }, [event('a', { description: 'Hello' })], NOW);
     expect(xml).toContain('<description>&#60;p&#62;08:00 – 18:00 · Hennebont&#60;/p&#62;&#60;p&#62;Hello&#60;/p&#62;');
+  });
+});
+
+describe('searchText', () => {
+  it('is the title and where, and the cinemas of a film, without accents nor capitals', () => {
+    expect(searchText(event('Vide-Grenier', { place: 'Brandérion', address: 'Rue de l’Église' }))).toBe('vide-grenier branderion rue de l’eglise');
+    expect(searchText(event('Hope (VO)', { category: 'cinema', place: 'Ti Hanok (Auray), CGR Lanester', showings: SHOWINGS }))).toBe(
+      'hope (vo) ti hanok (auray), cgr lanester ti hanok (auray) cgr lanester',
+    );
   });
 });

@@ -26,6 +26,16 @@ const updatedFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', time
 // A short key of its own for each event
 const eventKey = (event: KnownEvent): string => createHash('sha1').update(event.id).digest('hex').slice(0, 12);
 
+// What the search looks in, for page.js: its title and where, the cinemas showing a film; without accents nor capitals,
+// as the visitor's text is compared to it
+export const searchText = (event: KnownEvent): string =>
+  [event.title, event.place, event.address, ...(event.showings ?? []).map(({ place }) => place)]
+    .filter(Boolean)
+    .join(' ')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
 const isNew = (event: KnownEvent, now: Date, newDays: number): boolean => now.getTime() - new Date(event.firstSeen).getTime() < newDays * 86_400_000;
 
 // A link to the calendar file of an event or a showtime, its hidden text saying what it does, "20:30" alone not saying it
@@ -90,7 +100,7 @@ const renderEvent = (event: KnownEvent, day: string, now: Date, newDays: number)
   // When it was first seen (`data-first-seen`), for page.js to take its mark off once it is no longer new, and who it is
   // (`data-event`), to count it once among the new ones however many days it is under
   const fresh = isNew(event, now, newDays);
-  return `<li class="ds-c-card event" data-category="${event.category}" data-ends="${endsOn(event, day)}" data-first-seen="${event.firstSeen}" data-event="${eventKey(event)}"${fresh ? ' data-new' : ''}>
+  return `<li class="ds-c-card event" data-category="${event.category}" data-ends="${endsOn(event, day)}" data-first-seen="${event.firstSeen}" data-event="${eventKey(event)}" data-search="${escape(searchText(event))}"${fresh ? ' data-new' : ''}>
             <p class="event__title"><a href="${escape(event.url)}">${escape(event.title)}</a>${fresh ? ' <span class="ds-c-tag event__new">Nouveau</span>' : ''}</p>
             ${meta ? `<p class="ds-u-text-muted event__meta">${escape(meta)}</p>` : ''}${
               event.showings
@@ -126,13 +136,21 @@ const renderCategory = (
           </ul>
         </details>`;
 
-// A checkbox to see only the events new for `newDays` days: CSS hides the others (page.css), page.js counts again what is
-// left and says when nothing is
-const renderNews = (events: KnownEvent[], newDays: number, now: Date): string => `<div class="ds-c-checkbox">
-        <input class="ds-c-checkbox__control" type="checkbox" id="only-new">
-        <label class="ds-c-checkbox__label" for="only-new">Seulement les nouveautés <small class="ds-u-text-muted">(<span class="news__count">${events.filter(event => isNew(event, now, newDays)).length}</span>)</small></label>
+// A search, which page.js shows and runs, a script being needed to filter as one types; and a checkbox to see only the
+// events new for `newDays` days: CSS hides the others (page.css), page.js counts again what is left and says when
+// nothing is
+const renderNews = (events: KnownEvent[], newDays: number, now: Date): string => `<div class="ds-l-cluster filters">
+        <search class="search" hidden>
+          <label class="ds-u-visually-hidden" for="search">Rechercher un événement, un film, un lieu</label>
+          <input class="ds-c-field__control search__control" type="search" id="search" placeholder="Un film, un lieu…" autocomplete="off">
+        </search>
+        <div class="ds-c-checkbox">
+          <input class="ds-c-checkbox__control" type="checkbox" id="only-new">
+          <label class="ds-c-checkbox__label" for="only-new">Seulement les nouveautés <small class="ds-u-text-muted">(<span class="news__count">${events.filter(event => isNew(event, now, newDays)).length}</span>)</small></label>
+        </div>
       </div>
-      <p class="news__empty" hidden>Rien de nouveau depuis ${newDays}&nbsp;jours.</p>`;
+      <p class="news__empty" hidden>Rien de nouveau depuis ${newDays}&nbsp;jours.</p>
+      <p class="search__empty" role="status"></p>`;
 
 export const feedPath = (category?: Category): string => (category ? `rss/${category}.xml` : 'rss.xml');
 
