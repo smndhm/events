@@ -1,6 +1,7 @@
 // pnpm test:a11y: writes the site, with the design system, from the Brocabrac page of __fixtures__, plus a film so it has two categories in its
 // days' categories, then runs axe on it (@dume/dev-config/a11y) in light and dark, its categories open, checks their
-// counts, that, read later, what has passed is hidden and the counts follow, and that only the new ones can be seen.
+// counts, that, read later, what has passed is hidden and the counts follow, that only the new ones can be seen, and the
+// search.
 // Needs Playwright's Chromium (pnpm exec playwright install chromium), or another one at CHROMIUM_PATH.
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -122,6 +123,30 @@ try {
   }));
   if (twoDaysOn.marks > 0 || twoDaysOn.count !== '0' || !twoDaysOn.empty) failures.push(`two days on, events are still new: ${JSON.stringify(twoDaysOn)}`);
   await news.close();
+
+  // The search: without accents nor capitals, the counts following; a line when nothing matches
+  const searching = await browser.newPage();
+  await searching.clock.setFixedTime(NOW);
+  await searching.goto(url);
+  const field = searching.getByRole('searchbox', { name: 'Rechercher un événement, un film, un lieu' });
+  const seen = () =>
+    searching.evaluate(() => ({
+      places: [...document.querySelectorAll('.event')].filter(event => event.checkVisibility()).map(event => event.getAttribute('data-search') ?? ''),
+      counts: [...document.querySelectorAll('.day__category')]
+        .filter(category => category.checkVisibility())
+        .map(category => [category.querySelector('.day__count')?.textContent, String([...category.querySelectorAll('.event')].filter(event => event.checkVisibility()).length)]),
+      status: document.querySelector('.search__empty')?.textContent,
+    }));
+  await field.fill('BRANDERION');
+  const branderion = await seen();
+  if (branderion.places.length === 0 || branderion.places.some(place => !place.includes('branderion'))) failures.push("search: other events than Brandérion's, or none");
+  if (branderion.counts.some(([shown, left]) => shown !== left)) failures.push('search: a category counts other than its events found');
+  await field.fill('vost');
+  if ((await seen()).places.length !== 2) failures.push('search: the film is not found on its two days');
+  await field.fill('nulle part');
+  const nothing = await seen();
+  if (nothing.places.length > 0 || nothing.status !== 'Rien ne correspond à « nulle part ».') failures.push(`search: nothing matches, but ${JSON.stringify(nothing)}`);
+  await searching.close();
 } finally {
   await browser.close();
 }

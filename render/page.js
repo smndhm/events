@@ -7,7 +7,9 @@
 //   any. The days are named again: after midnight, "Demain" is "Aujourd'hui".
 // - An event stays new for the page's days (`data-new-days`) after it was first seen (`data-first-seen`), then loses its
 //   mark. "Seulement les nouveautés" checked, the counts are of the new events only, and a line says when there are none.
-// Then again every minute, and as the box is checked, while the page is open. A classic script, deferred: a module would not run from a file.
+// - The search, shown by this script, keeps the events whose title or place has the text typed, without minding accents
+//   nor capitals; the counts follow, and a line says when nothing matches.
+// Then again every minute, and as the box is checked or the text typed, while the page is open. A classic script, deferred: a module would not run from a file.
 
 const TIME_ZONE = 'Europe/Paris';
 
@@ -54,7 +56,12 @@ const update = (page, now = new Date()) => {
     if (mark) mark.hidden = !fresh;
   }
   const onlyNew = page.querySelector('#only-new')?.checked ?? false;
-  const shown = event => !event.hidden && (!onlyNew || event.hasAttribute('data-new'));
+  const search = page.querySelector('#search')?.value.trim() ?? '';
+  const query = normalize(search);
+  for (const event of page.querySelectorAll('.event')) {
+    event.toggleAttribute('data-unmatched', query !== '' && !(event.dataset.search ?? '').includes(query));
+  }
+  const shown = event => !event.hidden && !event.hasAttribute('data-unmatched') && (!onlyNew || event.hasAttribute('data-new'));
   for (const category of page.querySelectorAll('.day__category')) {
     const left = [...category.querySelectorAll('.event')].filter(shown).length;
     const count = category.querySelector('.day__count');
@@ -76,8 +83,22 @@ const update = (page, now = new Date()) => {
   if (news) news.textContent = String(fresh.size);
   const empty = page.querySelector('.news__empty');
   if (empty) empty.hidden = !onlyNew || fresh.size > 0;
+  // Said to screen readers too (role="status"), as the events change under the field
+  const found = new Set([...page.querySelectorAll('.event')].filter(shown).map(event => event.dataset.event)).size;
+  const status = page.querySelector('.search__empty');
+  if (status) status.textContent = query && found === 0 ? `Rien ne correspond à « ${search} ».` : '';
 };
 
+// Without accents nor capitals, as render/page.ts writes the events' data-search
+const normalize = text =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
+const searchBox = document.querySelector('.search');
+if (searchBox) searchBox.hidden = false;
 update(document);
 document.querySelector('#only-new')?.addEventListener('change', () => update(document));
+document.querySelector('#search')?.addEventListener('input', () => update(document));
 setInterval(() => update(document), 60_000);
