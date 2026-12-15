@@ -59,6 +59,22 @@ describe('collect', () => {
     expect(Object.fromEntries(events.map(({ id, firstSeen }) => [id, firstSeen]))).toEqual({ seen: '2026-11-01T05:00:00.000Z', fresh: NOW.toISOString() });
   });
 
+  it('dates again an event that comes back for a later date, not one moved earlier or still on', async () => {
+    const seen = '2026-11-01T05:00:00.000Z';
+    const previous: KnownEvent[] = [
+      { ...event('next', { start: '2026-11-12T10:00:00+01:00' }), firstSeen: seen },
+      { ...event('moved', { start: '2026-11-20T10:00:00+01:00' }), firstSeen: seen },
+      { ...event('on', { start: '2026-11-11T10:00:00+01:00', end: '2026-11-16T18:00:00+01:00' }), firstSeen: seen },
+    ];
+    const fetched = [
+      event('next', { start: '2026-11-19T10:00:00+01:00' }),
+      event('moved', { start: '2026-11-18T10:00:00+01:00' }),
+      event('on', { start: '2026-11-16T10:00:00+01:00', end: '2026-11-20T18:00:00+01:00' }),
+    ];
+    const { events } = await collect([source(fetched)], previous, SETTINGS, {}, NOW);
+    expect(Object.fromEntries(events.map(({ id, firstSeen }) => [id, firstSeen]))).toEqual({ next: NOW.toISOString(), moved: seen, on: seen });
+  });
+
   it('keeps the events of the last run of a source that fails, and reports it', async () => {
     const previous: KnownEvent[] = [
       { ...event('kept', { source: 'broken' }), firstSeen: '2026-11-01T05:00:00.000Z' },

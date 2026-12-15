@@ -182,7 +182,7 @@ describe('renderRss', () => {
 
   it('dates each item by the day it was first seen, newest first', () => {
     const xml = renderRss(feed, [event('old'), event('fresh', { firstSeen: '2026-11-10T09:00:00.000Z' })], NOW);
-    expect(xml.indexOf('<guid isPermaLink="false">fresh</guid>')).toBeLessThan(xml.indexOf('<guid isPermaLink="false">old</guid>'));
+    expect(xml.indexOf('<guid isPermaLink="false">fresh#2026-11-10T09:00:00.000Z</guid>')).toBeLessThan(xml.indexOf('<guid isPermaLink="false">old#'));
     expect(xml).toContain('<pubDate>Tue, 10 Nov 2026 09:00:00 GMT</pubDate>');
     expect(xml).toContain('<title>dim. 15 nov. · fresh · Hennebont, 12 km</title>');
   });

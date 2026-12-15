@@ -27,7 +27,13 @@ export const collect = async (
 ): Promise<{ events: KnownEvent[]; reports: SourceReport[] }> => {
   const today = parisDay(now);
   const horizon = addDays(today, settings.horizonDays);
-  const firstSeen = new Map(previous.map(event => [event.id, event.firstSeen]));
+  const known = new Map(previous.map(event => [event.id, event]));
+  // An event is new the first time it is seen, and again when it comes back for a later date than the one known: a page
+  // that a site reuses for the next edition of a reading, a film back on the screens after a gap.
+  const firstSeen = (event: Event): string => {
+    const before = known.get(event.id);
+    return before && parisDay(event.start) <= lastDay(before) ? before.firstSeen : now.toISOString();
+  };
 
   const reports: SourceReport[] = [];
   const events: Event[] = [];
@@ -52,7 +58,7 @@ export const collect = async (
       .filter(event => lastDay(event) >= today && parisDay(event.start) <= horizon)
       .map(event => withDistance(event, settings.home))
       .filter(event => event.distance === undefined || event.distance <= settings.radiusKm)
-      .map(event => ({ ...event, firstSeen: firstSeen.get(event.id) ?? now.toISOString() }))
+      .map(event => ({ ...event, firstSeen: firstSeen(event) }))
       .toSorted((a, b) => a.start.localeCompare(b.start)),
   };
 };

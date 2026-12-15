@@ -26,10 +26,14 @@ export const itemHtml = (event: KnownEvent, site: string): string => {
   ].join('');
 };
 
+// The event and the day it was first seen: an event that comes back is a new item, which a reader shows again, where the
+// event alone would be an item it has read already.
+export const guid = (event: KnownEvent): string => `${event.id}#${event.firstSeen}`;
+
 const item = (event: KnownEvent, site: string): string => `    <item>
       <title>${escape(itemTitle(event))}</title>
       <link>${escape(event.url)}</link>
-      <guid isPermaLink="false">${escape(event.id)}</guid>
+      <guid isPermaLink="false">${escape(guid(event))}</guid>
       <pubDate>${new Date(event.firstSeen).toUTCString()}</pubDate>
       <description>${escape(itemHtml(event, site))}</description>
     </item>`;
